@@ -6,7 +6,7 @@ from app.models.opening import Opening
 from app.repositories.opening_repository import OpeningRepository
 from app.schemas.game import AnalyzeResponse, AIMoveResponse
 from app.schemas.opening import ImportOpeningRequest
-from app.services.chess_engine import ChessEngineService
+from app.services.chess_engine import ChessEngineService, StockfishService
 
 
 class OpeningService:
@@ -14,9 +14,11 @@ class OpeningService:
         self,
         repo: OpeningRepository,
         engine: ChessEngineService,
+        stockfish: StockfishService,
     ) -> None:
         self._repo = repo
         self._engine = engine
+        self._sf = stockfish
 
     async def list_openings(self) -> list[dict]:
         docs = await self._repo.find_all_summaries()
@@ -37,13 +39,10 @@ class OpeningService:
         return await self._repo.find_by_id(opening_id)
 
     async def import_opening(self, req: ImportOpeningRequest) -> str:
-        """Parse a PGN string and store the opening in the database."""
         moves_raw = self._engine.parse_pgn(req.pgn)
         headers = self._engine.extract_pgn_headers(req.pgn)
-
         eco = req.eco or headers.get("ECO", "???")
         name = req.name or headers.get("Event") or headers.get("White", "Unknown Opening")
-
         opening = Opening(
             eco=eco,
             name=name,
@@ -67,10 +66,9 @@ class OpeningService:
         countering_enabled: bool,
     ) -> AnalyzeResponse:
         """
-        Given the current board state, determine:
-        - Whether we're still in the opening book
-        - The optimal next move for the learner
-        - The expected opponent counter-move
+        Return the optimal next move for the learner and the expected counter.
+        - In-book: pulls from the stored opening sequence.
+        - Off-book: uses Stockfish so the purple hint never disappears.
         """
         opening_doc = await self._repo.find_by_id(opening_id)
         legal_moves = self._engine.get_legal_moves(fen)
@@ -91,19 +89,21 @@ class OpeningService:
         move_index = self._find_position_in_opening(fen, moves)
 
         if move_index is None:
-            # Off book
+            # Off book — ask Stockfish for the best move hint
+            sf_move = await self._sf.best_move(fen, think_ms=80)
+            sf_san = self._engine.uci_to_san(fen, sf_move) if sf_move else None
             return AnalyzeResponse(
                 is_in_opening=False,
-                optimal_move=None,
-                optimal_move_san=None,
+                optimal_move=sf_move,
+                optimal_move_san=sf_san,
                 counter_move=None,
                 counter_move_san=None,
                 legal_moves=legal_moves,
                 opening_move_index=len(moves_played),
-                message="Off book — no opening hint available",
+                message="Off book — Stockfish recommendation" if sf_move else "Off book",
             )
 
-        # The next move in the sequence is the optimal move for the current side
+        # In book: next move in the sequence is the theory optimal
         next_index = move_index + 1
         optimal_move = None
         optimal_move_san = None
@@ -111,11 +111,15 @@ class OpeningService:
         counter_move_san = None
 
         if next_index < len(moves):
-            theory_move = moves[next_index]
-            optimal_move = theory_move["uci"]
-            optimal_move_san = theory_move["san"]
+            theory = moves[next_index]
+            optimal_move = theory["uci"]
+            optimal_move_san = theory["san"]
+        else:
+            # End of stored book — Stockfish continues the hint seamlessly
+            optimal_move = await self._sf.best_move(fen, think_ms=80)
+            optimal_move_san = self._engine.uci_to_san(fen, optimal_move) if optimal_move else None
 
-        # Counter move is two moves ahead (opponent's response to optimal)
+        # Counter move is the opponent's response two plies ahead
         counter_index = next_index + 1
         if counter_index < len(moves):
             counter = moves[counter_index]
@@ -140,10 +144,10 @@ class OpeningService:
         countering_enabled: bool,
     ) -> AIMoveResponse:
         """
-        Return the AI's next move UCI string.
-        - countering_enabled=True  → opponent plays best counter (theory or heuristic)
-        - countering_enabled=False → opponent plays into the opening (follows book)
-        In both cases: if in book, follow theory; if off book, use fallback.
+        Return the AI's next move.
+        - countering_enabled=True  → Stockfish plays the actual best response
+        - countering_enabled=False → follows opening theory (plays into the opening)
+        Off-book always falls back to Stockfish regardless of the toggle.
         """
         opening_doc = await self._repo.find_by_id(opening_id)
         if not opening_doc:
@@ -155,38 +159,50 @@ class OpeningService:
         if move_index is not None:
             next_index = move_index + 1
             if next_index < len(moves):
-                ai_move_entry = moves[next_index]
+                if not countering_enabled:
+                    # Practice mode: follow the book
+                    book_entry = moves[next_index]
+                    return AIMoveResponse(
+                        move=book_entry["uci"],
+                        move_san=book_entry["san"],
+                        is_in_opening=True,
+                    )
+                # Counter mode: Stockfish finds the sharpest reply
+                sf_move = await self._sf.best_move(fen, think_ms=150)
+                if sf_move:
+                    return AIMoveResponse(
+                        move=sf_move,
+                        move_san=self._engine.uci_to_san(fen, sf_move),
+                        is_in_opening=True,
+                    )
+                # Stockfish unavailable — fall back to book
+                book_entry = moves[next_index]
                 return AIMoveResponse(
-                    move=ai_move_entry["uci"],
-                    move_san=ai_move_entry["san"],
+                    move=book_entry["uci"],
+                    move_san=book_entry["san"],
                     is_in_opening=True,
                 )
 
-        # Off book: use heuristic fallback
-        fallback_uci = self._engine.random_legal_move(fen)
-        fallback_san = (
-            self._engine.uci_to_san(fen, fallback_uci) if fallback_uci else None
-        )
+        # Off book: always use Stockfish
+        sf_move = await self._sf.best_move(fen, think_ms=150)
+        if sf_move:
+            return AIMoveResponse(
+                move=sf_move,
+                move_san=self._engine.uci_to_san(fen, sf_move),
+                is_in_opening=False,
+            )
+        # Last resort fallback
+        fallback = self._engine.random_legal_move(fen)
         return AIMoveResponse(
-            move=fallback_uci,
-            move_san=fallback_san,
+            move=fallback,
+            move_san=self._engine.uci_to_san(fen, fallback) if fallback else None,
             is_in_opening=False,
         )
 
-    def _find_position_in_opening(
-        self, fen: str, moves: list[dict]
-    ) -> int | None:
-        """
-        Return the index of the last move that led to `fen` in the moves list.
-        -1 means we're at the starting position (before any move in the opening).
-        None means the position is not in this opening's book.
-        """
-        # Check if this is the starting position
+    def _find_position_in_opening(self, fen: str, moves: list[dict]) -> int | None:
         if self._engine.fens_match_ignoring_clocks(fen, self._engine.STARTING_FEN):
             return -1
-
         for i, move in enumerate(moves):
             if self._engine.fens_match_ignoring_clocks(fen, move["fen"]):
                 return i
-
         return None

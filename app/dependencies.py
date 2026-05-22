@@ -5,7 +5,7 @@ from motor.motor_asyncio import AsyncIOMotorDatabase
 
 from app.core.database import DatabaseManager
 from app.repositories.opening_repository import OpeningRepository
-from app.services.chess_engine import ChessEngineService
+from app.services.chess_engine import ChessEngineService, StockfishService
 from app.services.opening_service import OpeningService
 
 
@@ -21,8 +21,14 @@ def get_chess_engine() -> ChessEngineService:
     return ChessEngineService()
 
 
+def get_stockfish() -> StockfishService:
+    from app.main import stockfish
+    return stockfish
+
+
 def get_opening_service(
     repo: OpeningRepository = Depends(get_opening_repo),
     engine: ChessEngineService = Depends(get_chess_engine),
+    sf: StockfishService = Depends(get_stockfish),
 ) -> OpeningService:
-    return OpeningService(repo, engine)
+    return OpeningService(repo, engine, sf)

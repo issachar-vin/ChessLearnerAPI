@@ -1,8 +1,10 @@
-"""Chess logic using python-chess — move validation, FEN handling, PGN parsing."""
+"""Chess logic using python-chess — move validation, FEN handling, PGN parsing, Stockfish."""
 
 import chess
+import chess.engine
 import chess.pgn
 import io
+import shutil
 
 
 class ChessEngineService:
@@ -81,16 +83,64 @@ class ChessEngineService:
         return " ".join(fen1.split()[:4]) == " ".join(fen2.split()[:4])
 
     def random_legal_move(self, fen: str) -> str | None:
-        """Pick a pseudo-random legal move (fallback when off book)."""
+        """Pick a pseudo-random legal move (fallback when Stockfish unavailable)."""
         import random
 
         board = chess.Board(fen)
         legal = list(board.legal_moves)
         if not legal:
             return None
-        # Prefer captures and center moves as a simple heuristic
         center_squares = {chess.E4, chess.E5, chess.D4, chess.D5}
         good_moves = [m for m in legal if m.to_square in center_squares]
         captures = [m for m in legal if board.is_capture(m)]
         pool = good_moves or captures or legal
         return random.choice(pool).uci()
+
+
+class StockfishService:
+    """Persistent async Stockfish engine wrapper. Call start() on app startup."""
+
+    _STOCKFISH_PATHS = ["/usr/bin/stockfish", "/usr/local/bin/stockfish"]
+
+    def __init__(self) -> None:
+        self._transport: chess.engine.Transport | None = None
+        self._engine: chess.engine.Protocol | None = None
+
+    async def start(self) -> None:
+        path = shutil.which("stockfish")
+        if path is None:
+            for candidate in self._STOCKFISH_PATHS:
+                if shutil.which(candidate):
+                    path = candidate
+                    break
+        if path is None:
+            return
+        try:
+            self._transport, self._engine = await chess.engine.popen_uci(path)
+        except Exception:
+            self._engine = None
+
+    async def stop(self) -> None:
+        if self._engine:
+            try:
+                await self._engine.quit()
+            except Exception:
+                pass
+            self._engine = None
+
+    @property
+    def available(self) -> bool:
+        return self._engine is not None
+
+    async def best_move(self, fen: str, think_ms: int = 100) -> str | None:
+        """Return the best UCI move for the given position, or None if unavailable."""
+        if not self._engine:
+            return None
+        try:
+            board = chess.Board(fen)
+            result = await self._engine.play(
+                board, chess.engine.Limit(time=think_ms / 1000)
+            )
+            return result.move.uci() if result.move else None
+        except Exception:
+            return None
