@@ -42,7 +42,9 @@ class AIMoveRequest(BaseModel):
     fen: str
     moves_played: list[str] = []
     mode: Mode = Mode.sparring
-    opening_id: str | None = None
+    opening_id: str | None = None  # the learner's training line (guided/previews)
+    # Bias: opponent follows this opening's line, then reverts to `mode` once off-line.
+    ai_opening_id: str | None = None
 
 
 class AIMoveResponse(BaseModel):

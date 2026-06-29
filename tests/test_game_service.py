@@ -66,3 +66,20 @@ def test_ai_move_guided_uses_line(
         )
     )
     assert resp.move == entry.moves[1].uci
+
+
+def test_ai_move_opening_bias_overrides_mode(
+    game_service: GameService, catalog: OpeningCatalogService
+) -> None:
+    # While in the opponent's chosen opening, the bias wins over the requested mode.
+    entry = _italian(catalog)
+    resp = asyncio.run(
+        game_service.ai_move(
+            fen=entry.moves[0].fen,
+            moves_played=[entry.moves[0].uci],
+            mode=Mode.challenge,
+            opening_id=None,
+            ai_opening_id=entry.id,
+        )
+    )
+    assert resp.move == entry.moves[1].uci
