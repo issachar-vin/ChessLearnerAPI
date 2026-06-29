@@ -18,7 +18,7 @@ jobs:
         run: pip install ruff>=0.6.0
 
       - name: Check formatting
-        run: ruff format app scripts --check
+        run: ruff format app tests --check
 
       - name: Check linting
-        run: ruff check app scripts
+        run: ruff check app tests

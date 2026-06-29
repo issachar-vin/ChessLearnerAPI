@@ -1,32 +1,55 @@
+from enum import StrEnum
+
 from pydantic import BaseModel
 
 
+class Mode(StrEnum):
+    guided = "guided"  # opponent follows the selected opening line
+    sparring = "sparring"  # opponent plays the most common book move
+    challenge = "challenge"  # opponent plays the engine's strongest move
+
+
+class MoveOption(BaseModel):
+    uci: str | None
+    san: str | None
+
+
+class ModePreviews(BaseModel):
+    """What each mode would play from the current position."""
+
+    guided: MoveOption
+    sparring: MoveOption
+    challenge: MoveOption
+
+
 class AnalyzeRequest(BaseModel):
-    opening_id: str
     fen: str
     moves_played: list[str] = []  # UCI moves played so far
-    countering_enabled: bool = True
+    opening_id: str | None = None
 
 
 class AnalyzeResponse(BaseModel):
-    is_in_opening: bool
-    optimal_move: str | None  # UCI — the theory move for the current side
-    optimal_move_san: str | None
-    counter_move: str | None  # UCI — opponent's expected response
-    counter_move_san: str | None
-    legal_moves: list[str]  # all legal UCI moves from this position
-    opening_move_index: int  # how many moves into the opening we are
-    message: str | None = None  # e.g. "Off book — no hint available"
+    recommended: MoveOption  # the move to suggest to the learner
+    previews: ModePreviews
+    legal_moves: list[str]
+    on_line: bool  # still following the selected opening line
+    in_book: bool  # position exists in the opening book
+    eco: str | None = None
+    name: str | None = None
 
 
 class AIMoveRequest(BaseModel):
-    opening_id: str
     fen: str
     moves_played: list[str] = []
-    countering_enabled: bool = True
+    mode: Mode = Mode.sparring
+    opening_id: str | None = None
 
 
 class AIMoveResponse(BaseModel):
-    move: str | None  # UCI
+    move: str | None
     move_san: str | None
-    is_in_opening: bool
+    previews: ModePreviews  # alternatives the other modes would have played
+    on_line: bool
+    in_book: bool
+    eco: str | None = None
+    name: str | None = None

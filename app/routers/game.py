@@ -1,13 +1,13 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends
 
-from app.dependencies import get_opening_service
+from app.dependencies import get_game_service
 from app.schemas.game import (
     AIMoveRequest,
     AIMoveResponse,
     AnalyzeRequest,
     AnalyzeResponse,
 )
-from app.services.opening_service import OpeningService
+from app.services.game_service import GameService
 
 router = APIRouter(prefix="/game", tags=["game"])
 
@@ -15,45 +15,16 @@ router = APIRouter(prefix="/game", tags=["game"])
 @router.post("/analyze", response_model=AnalyzeResponse)
 async def analyze_position(
     req: AnalyzeRequest,
-    service: OpeningService = Depends(get_opening_service),
+    service: GameService = Depends(get_game_service),
 ):
-    """
-    Analyze the current board position for a given opening.
-    Returns the optimal next move, expected counter-move, and legal moves.
-    Called when the player picks up or hovers a piece.
-    """
-    try:
-        return await service.analyze_position(
-            opening_id=req.opening_id,
-            fen=req.fen,
-            moves_played=req.moves_played,
-            countering_enabled=req.countering_enabled,
-        )
-    except Exception as exc:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=str(exc),
-        ) from exc
+    """Recommended learner move, per-mode previews, and the live opening name."""
+    return await service.analyze(req.fen, req.moves_played, req.opening_id)
 
 
 @router.post("/ai-move", response_model=AIMoveResponse)
 async def get_ai_move(
     req: AIMoveRequest,
-    service: OpeningService = Depends(get_opening_service),
+    service: GameService = Depends(get_game_service),
 ):
-    """
-    Get the AI's move for the current position.
-    Called after the player completes their move.
-    """
-    try:
-        return await service.get_ai_move(
-            opening_id=req.opening_id,
-            fen=req.fen,
-            moves_played=req.moves_played,
-            countering_enabled=req.countering_enabled,
-        )
-    except Exception as exc:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=str(exc),
-        ) from exc
+    """The opponent's move for the selected mode, plus what the other modes would play."""
+    return await service.ai_move(req.fen, req.moves_played, req.mode, req.opening_id)

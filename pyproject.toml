@@ -4,27 +4,30 @@ build-backend = "hatchling.build"
 
 [project]
 name = "chess-learner-api"
-version = "0.1.0"
-description = "Chess Learner API — openings, counters, and move analysis"
+version = "0.2.0"
+description = "Chess Learner API — learn openings against a local book and engine"
 requires-python = ">=3.11"
 dependencies = [
     "fastapi>=0.115.0",
     "uvicorn[standard]>=0.30.0",
-    "motor>=3.5.0",
     "pydantic>=2.8.0",
     "pydantic-settings>=2.4.0",
     "python-chess>=1.999",
-    "python-multipart>=0.0.9",
 ]
 
 [project.optional-dependencies]
 dev = [
     "ruff>=0.6.0",
     "pre-commit>=3.8.0",
+    "pytest>=8.3.0",
+    "httpx>=0.27.0",
 ]
 
 [tool.hatch.build.targets.wheel]
 packages = ["app"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
 
 [tool.ruff]
 target-version = "py311"
