@@ -1,18 +1,18 @@
-.PHONY: install lint format check seed
+.PHONY: install lint format check test
 
 install:
 	pip install -e ".[dev]"
 	pre-commit install
 
 lint:
-	ruff check app scripts --fix
-	ruff format app scripts
+	ruff check app tests --fix
+	ruff format app tests
 
 format: lint
 
 check:
-	ruff check app scripts
-	ruff format app scripts --check
+	ruff check app tests
+	ruff format app tests --check
 
-seed:
-	python scripts/seed_openings.py
+test:
+	pytest

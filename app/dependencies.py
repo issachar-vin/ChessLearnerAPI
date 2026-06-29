@@ -1,34 +1,20 @@
-"""Dependency injection providers for FastAPI routes."""
+"""Dependency injection providers for FastAPI routes.
 
-from fastapi import Depends
-from motor.motor_asyncio import AsyncIOMotorDatabase
+The catalog, book, engine and Stockfish singletons are created in app.main and
+imported lazily here to avoid a circular import.
+"""
 
-from app.core.database import DatabaseManager
-from app.repositories.opening_repository import OpeningRepository
-from app.services.chess_engine import ChessEngineService, StockfishService
-from app.services.opening_service import OpeningService
-
-
-def get_db() -> AsyncIOMotorDatabase:
-    return DatabaseManager.get_db()
+from app.services.catalog_service import OpeningCatalogService
+from app.services.game_service import GameService
 
 
-def get_opening_repo(db: AsyncIOMotorDatabase = Depends(get_db)) -> OpeningRepository:
-    return OpeningRepository(db)
+def get_catalog() -> OpeningCatalogService:
+    from app.main import catalog
+
+    return catalog
 
 
-def get_chess_engine() -> ChessEngineService:
-    return ChessEngineService()
+def get_game_service() -> GameService:
+    from app.main import book, catalog, engine, stockfish
 
-
-def get_stockfish() -> StockfishService:
-    from app.main import stockfish
-    return stockfish
-
-
-def get_opening_service(
-    repo: OpeningRepository = Depends(get_opening_repo),
-    engine: ChessEngineService = Depends(get_chess_engine),
-    sf: StockfishService = Depends(get_stockfish),
-) -> OpeningService:
-    return OpeningService(repo, engine, sf)
+    return GameService(catalog, book, engine, stockfish)

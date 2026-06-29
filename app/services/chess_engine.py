@@ -1,10 +1,12 @@
 """Chess logic using python-chess — move validation, FEN handling, PGN parsing, Stockfish."""
 
+import contextlib
+import io
+import shutil
+
 import chess
 import chess.engine
 import chess.pgn
-import io
-import shutil
 
 
 class ChessEngineService:
@@ -50,14 +52,12 @@ class ChessEngineService:
 
         moves = []
         board = game.board()
-        ply = 0
 
-        for node in game.mainline():
+        for ply, node in enumerate(game.mainline(), start=1):
             move = node.move
             san = board.san(move)
             uci = move.uci()
             board.push(move)
-            ply += 1
             moves.append(
                 {
                     "ply": ply,
@@ -122,10 +122,8 @@ class StockfishService:
 
     async def stop(self) -> None:
         if self._engine:
-            try:
+            with contextlib.suppress(Exception):
                 await self._engine.quit()
-            except Exception:
-                pass
             self._engine = None
 
     @property
