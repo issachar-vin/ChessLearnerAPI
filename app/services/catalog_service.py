@@ -5,6 +5,8 @@ its move list (so positions can be matched by FEN) and index each line's termina
 position so the current opening can be named live as moves are played.
 """
 
+from __future__ import annotations
+
 import csv
 from pathlib import Path
 

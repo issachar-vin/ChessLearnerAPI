@@ -100,7 +100,12 @@ class ChessEngineService:
 class StockfishService:
     """Persistent async Stockfish engine wrapper. Call start() on app startup."""
 
-    _STOCKFISH_PATHS = ["/usr/bin/stockfish", "/usr/local/bin/stockfish"]
+    # /usr/games is where Debian's stockfish package lands and is not on PATH.
+    _STOCKFISH_PATHS = [
+        "/usr/games/stockfish",
+        "/usr/bin/stockfish",
+        "/usr/local/bin/stockfish",
+    ]
 
     def __init__(self) -> None:
         self._transport: chess.engine.Transport | None = None
