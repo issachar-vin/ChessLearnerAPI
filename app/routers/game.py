@@ -27,4 +27,6 @@ async def get_ai_move(
     service: GameService = Depends(get_game_service),
 ):
     """The opponent's move for the selected mode, plus what the other modes would play."""
-    return await service.ai_move(req.fen, req.moves_played, req.mode, req.opening_id)
+    return await service.ai_move(
+        req.fen, req.moves_played, req.mode, req.opening_id, req.ai_opening_id
+    )

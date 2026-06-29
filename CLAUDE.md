@@ -42,7 +42,10 @@ the live `eco`/`name`.
 
 `/api/game/ai-move` picks the opponent's move for the requested `mode` (guided/sparring/
 challenge), each falling back to the engine when its own source is empty, and returns the
-other modes' moves as `previews` for the UI's comparison arrows.
+other modes' moves as `previews` for the UI's comparison arrows. An optional
+`ai_opening_id` biases the opponent: while the position is still in that opening's line the
+opponent plays it (FEN-matched, like guided), then reverts to the requested `mode` once
+off-line.
 
 **Engine:** Stockfish via `StockfishService`, started once at startup; the Dockerfile
 installs the `stockfish` apt package. Strength is tuned only by think-time. If the binary

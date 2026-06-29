@@ -56,10 +56,20 @@ class GameService:
         )
 
     async def ai_move(
-        self, fen: str, moves_played: list[str], mode: Mode, opening_id: str | None
+        self,
+        fen: str,
+        moves_played: list[str],
+        mode: Mode,
+        opening_id: str | None,
+        ai_opening_id: str | None = None,
     ) -> AIMoveResponse:
         previews = await self._previews(fen, opening_id, think_ms=_CHALLENGE_THINK_MS)
-        if mode is Mode.guided:
+        # While the position is still in the opponent's chosen opening, follow it;
+        # off the line, fall through to the learner-selected mode.
+        ai_line = self._line_next_move(fen, ai_opening_id)
+        if ai_line:
+            move = ai_line
+        elif mode is Mode.guided:
             move = previews.guided.uci or previews.challenge.uci
         elif mode is Mode.sparring:
             move = previews.sparring.uci or previews.challenge.uci
