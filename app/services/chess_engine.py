@@ -147,3 +147,25 @@ class StockfishService:
             return result.move.uci() if result.move else None
         except Exception:
             return None
+
+    async def evaluate(
+        self, fen: str, think_ms: int = 100, multipv: int = 1
+    ) -> list[tuple[int, str | None]] | None:
+        """Top `multipv` lines as (score_cp, best_uci), score from the side to move's
+        POV in centipawns (mate scored as a large value). None if unavailable."""
+        if not self._engine:
+            return None
+        try:
+            board = chess.Board(fen)
+            info = await self._engine.analyse(
+                board, chess.engine.Limit(time=think_ms / 1000), multipv=multipv
+            )
+            lines = info if isinstance(info, list) else [info]
+            out: list[tuple[int, str | None]] = []
+            for line in lines:
+                score = line["score"].relative.score(mate_score=100_000)
+                pv = line.get("pv")
+                out.append((score, pv[0].uci() if pv else None))
+            return out
+        except Exception:
+            return None
