@@ -4,7 +4,7 @@ import chess
 
 from app.schemas.game import Mode
 from app.services.catalog_service import OpeningCatalogService
-from app.services.game_service import GameService
+from app.services.game_service import GameService, classify_move
 
 
 def _italian(catalog: OpeningCatalogService):
@@ -66,6 +66,47 @@ def test_ai_move_guided_uses_line(
         )
     )
     assert resp.move == entry.moves[1].uci
+
+
+def test_classify_move_tiers() -> None:
+    assert (
+        classify_move(0, is_best=True, is_only_good=False, is_sacrifice=True)
+        == "brilliant"
+    )
+    assert (
+        classify_move(0, is_best=True, is_only_good=True, is_sacrifice=False) == "great"
+    )
+    assert (
+        classify_move(0, is_best=True, is_only_good=False, is_sacrifice=False) == "best"
+    )
+    assert (
+        classify_move(15, is_best=False, is_only_good=False, is_sacrifice=False)
+        == "excellent"
+    )
+    assert (
+        classify_move(40, is_best=False, is_only_good=False, is_sacrifice=False)
+        == "good"
+    )
+    assert (
+        classify_move(80, is_best=False, is_only_good=False, is_sacrifice=False)
+        == "inaccuracy"
+    )
+    assert (
+        classify_move(150, is_best=False, is_only_good=False, is_sacrifice=False)
+        == "mistake"
+    )
+    assert (
+        classify_move(600, is_best=False, is_only_good=False, is_sacrifice=False)
+        == "blunder"
+    )
+
+
+def test_review_without_engine_lists_moves(game_service: GameService) -> None:
+    # No Stockfish in tests: review still validates and names every move.
+    resp = asyncio.run(game_service.review(["e2e4", "e7e5"], think_ms=50))
+    assert resp.engine_available is False
+    assert [m.san for m in resp.moves] == ["e4", "e5"]
+    assert all(m.classification == "unknown" for m in resp.moves)
 
 
 def test_ai_move_opening_bias_overrides_mode(

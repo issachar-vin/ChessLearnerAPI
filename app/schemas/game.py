@@ -55,3 +55,27 @@ class AIMoveResponse(BaseModel):
     in_book: bool
     eco: str | None = None
     name: str | None = None
+
+
+class ReviewRequest(BaseModel):
+    moves: list[str] = []  # UCI moves of the game, in order
+    think_ms: int = 100  # engine time per position
+
+
+class MoveReview(BaseModel):
+    ply: int  # 1-based ply of the reviewed move
+    uci: str
+    san: str | None
+    classification: (
+        str  # brilliant/great/best/excellent/good/inaccuracy/mistake/blunder
+    )
+    cpl: int  # centipawns lost vs the engine's best move
+    best_uci: str | None
+    best_san: str | None
+
+
+class ReviewResponse(BaseModel):
+    engine_available: bool
+    moves: list[MoveReview]
+    white_accuracy: float | None = None
+    black_accuracy: float | None = None

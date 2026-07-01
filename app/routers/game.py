@@ -6,6 +6,8 @@ from app.schemas.game import (
     AIMoveResponse,
     AnalyzeRequest,
     AnalyzeResponse,
+    ReviewRequest,
+    ReviewResponse,
 )
 from app.services.game_service import GameService
 
@@ -30,3 +32,12 @@ async def get_ai_move(
     return await service.ai_move(
         req.fen, req.moves_played, req.mode, req.opening_id, req.ai_opening_id
     )
+
+
+@router.post("/review", response_model=ReviewResponse)
+async def review_game(
+    req: ReviewRequest,
+    service: GameService = Depends(get_game_service),
+):
+    """Stockfish review of a finished game: per-move classification and accuracy."""
+    return await service.review(req.moves, req.think_ms)

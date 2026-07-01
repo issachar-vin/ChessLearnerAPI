@@ -24,9 +24,9 @@ Stockfish) are created in `app/main.py` and loaded in its lifespan.
     `has_position`.
   - `chess_engine.py` — `ChessEngineService` (python-chess move/PGN/FEN handling) +
     `StockfishService` (persistent async UCI engine).
-  - `game_service.py` — gameplay logic (below).
+  - `game_service.py` — gameplay logic (below) plus `review` (Stockfish game analysis).
 - `app/routers/` — `openings.py` (catalog list/get under `/api/openings`), `game.py`
-  (`/api/game/analyze`, `/api/game/ai-move`).
+  (`/api/game/analyze`, `/api/game/ai-move`, `/api/game/review`).
 
 ## How moves work
 
@@ -46,6 +46,13 @@ other modes' moves as `previews` for the UI's comparison arrows. An optional
 `ai_opening_id` biases the opponent: while the position is still in that opening's line the
 opponent plays it (FEN-matched, like guided), then reverts to the requested `mode` once
 off-line.
+
+`/api/game/review` (`GameService.review`) analyses a finished game: it evaluates every
+position with Stockfish (multipv 2), scores each move's centipawn loss vs the engine's best,
+and returns a per-move `classification` (`classify_move`: brilliant/great/best/excellent/
+good/inaccuracy/mistake/blunder — brilliant/great are best-effort heuristics) plus per-side
+accuracy. Without a Stockfish binary it still validates/names the moves (`classification`
+`unknown`, `engine_available: false`).
 
 **Engine:** Stockfish via `StockfishService`, started once at startup; the Dockerfile
 installs the `stockfish` apt package. Strength is tuned only by think-time. If the binary
